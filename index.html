@@ -2,165 +2,865 @@
 <html>
   <head>
     <title>Shlok's Portfolio</title>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
-      * { margin: 0; padding: 0; }
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Orbitron:wght@500;700;900&display=swap');
+
+      :root {
+        --bg-color: #050505;
+        --accent-color: #e10600; /* F1 Red */
+        --accent-glow: rgba(225, 6, 0, 0.4);
+        --text-main: #f0f0f0;
+        --text-muted: #888888;
+        --glass-bg: rgba(20, 20, 20, 0.6);
+        --glass-border: rgba(255, 255, 255, 0.08);
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      
+      body { 
+        background: var(--bg-color); 
+        color: var(--text-main);
+        font-family: 'Inter', sans-serif;
+        overflow-x: hidden;
+      }
+      
+      canvas { display: block; }
+
+      /* Telemetry-style Custom scrollbar */
+      ::-webkit-scrollbar { width: 6px; }
+      ::-webkit-scrollbar-track { background: var(--bg-color); border-left: 1px solid #1a1a1a; }
+      ::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: var(--accent-color); }
+      ::selection { background: var(--accent-glow); color: #fff; }
+
+      /* Navigation HUD */
+      nav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        z-index: 100;
+        padding: 1.2rem 2rem;
+        display: flex;
+        justify-content: center;
+        gap: 4rem;
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        border-bottom: 1px solid transparent;
+        background: linear-gradient(180deg, rgba(5,5,5,0.8) 0%, rgba(5,5,5,0) 100%);
+      }
+
+      nav.scrolled {
+        background: var(--glass-bg);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--accent-color);
+        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5), 0 1px 15px var(--accent-glow);
+      }
+
+      nav a {
+        color: var(--text-muted);
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.85rem;
+        font-weight: 500;
+        text-decoration: none;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        transition: color 0.3s ease, text-shadow 0.3s ease;
+        position: relative;
+        padding: 0.5rem 0;
+      }
+
+      nav a:hover {
+        color: #ffffff;
+        text-shadow: 0 0 8px rgba(255,255,255,0.5);
+      }
+
+      nav a::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: var(--accent-color);
+        transform: scaleX(0);
+        transform-origin: right;
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: 0 0 10px var(--accent-color);
+      }
+
+      nav a:hover::after {
+        transform: scaleX(1);
+        transform-origin: left;
+      }
+
+      /* Scene section */
       #scene-section {
         position: relative;
         width: 100%;
         height: 100vh;
         overflow: hidden;
-        background: linear-gradient(to top, #0a0a0a, #1a1a2e);
+        background: #000000;
       }
-      canvas { display: block; }
 
+      /* HUD Title overlay */
       #title-overlay {
         position: absolute;
-        top: 12%;
+        top: 15%;
         left: 50%;
         transform: translateX(-50%);
-        color: white;
-        font-family: 'Press Start 2P', monospace;
-        font-size: 1.8rem;
+        color: #ffffff;
+        font-family: 'Orbitron', sans-serif;
+        font-weight: 700;
+        font-size: 2.2rem;
+        letter-spacing: 0.05em;
         pointer-events: none;
         z-index: 10;
         text-align: center;
-        max-width: 80%;
-        transition: opacity 0.8s ease;
+        width: max-content;
+        transition: opacity 0.8s ease, transform 0.8s ease;
+        text-shadow: 0 4px 15px rgba(0,0,0,0.8);
       }
 
-      #title-overlay.hidden {
-        opacity: 0;
+      #title-overlay.hidden { 
+        opacity: 0; 
+        transform: translate(-50%, -20px);
       }
 
-      #title-cursor {
-        animation: blink 0.7s step-end infinite;
+      #title-cursor, #driver-hint-cursor {
+        animation: blink 1s step-end infinite;
+        color: var(--accent-color);
+        text-shadow: 0 0 10px var(--accent-color);
       }
 
-      @keyframes blink {
-        50% { opacity: 0; }
-      }
+      @keyframes blink { 50% { opacity: 0; } }
 
+      /* Projects overlay HUD (in driver mode) */
       #projects-overlay {
         position: absolute;
         top: 25%;
         left: 50%;
         transform: translate(-50%, -50%);
-        width: 60vw;
+        width: 50vw;
         overflow: hidden;
         pointer-events: none;
         z-index: 10;
         opacity: 0;
-        transition: opacity 0.8s ease;
+        transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
+        -webkit-mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
       }
 
-      #projects-overlay.visible {
+      #projects-overlay.visible { opacity: 1; pointer-events: auto; }
+
+      .project-nav-btn {
+        position: absolute;
+        top: 25%;
+        transform: translateY(-50%);
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #888;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 1.2rem;
+        width: 36px;
+        height: 60px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.3s ease;
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      .project-nav-btn.visible {
+        pointer-events: auto;
         opacity: 1;
       }
+
+      .project-nav-btn:hover {
+        background: rgba(225, 6, 0, 0.2);
+        border-color: rgba(225, 6, 0, 0.5);
+        color: #fff;
+        box-shadow: 0 0 12px rgba(225, 6, 0, 0.3);
+      }
+
+      #project-prev { left: 3vw; }
+      #project-next { right: 3vw; }
 
       #projects-track {
         display: flex;
         transition: none;
-        padding-left: 5vw;
+        padding-left: 9vw;
         gap: 2vw;
       }
 
+      /* Premium Cyber/Telemetry Project Cards */
       .project-card {
-        min-width: 50vw;
-        box-sizing: border-box;
-        padding: 2.5rem;
-        background: rgba(0, 0, 0, 0.75);
-        border: 2px solid rgba(255, 255, 255, 0.2);
-        border-radius: 12px;
+        min-width: 32vw;
+        padding: 1rem 1.5rem;
+        background: linear-gradient(135deg, rgba(20,20,20,0.95) 0%, rgba(10,10,10,0.98) 100%);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid var(--glass-border);
+        border-top: 2px solid var(--accent-color);
+        border-radius: 4px;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.1);
         color: white;
-        font-family: 'Press Start 2P', monospace;
-        text-align: center;
+        text-align: left;
+        position: relative;
+        overflow: hidden;
+        transform: scale(0.95);
+        opacity: 0.5;
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      /* Add scanning line effect */
+      .project-card::before {
+        content: '';
+        position: absolute;
+        top: -100%;
+        left: 0;
+        width: 100%;
+        height: 20px;
+        background: linear-gradient(to bottom, transparent, var(--accent-glow), transparent);
+        animation: scan 4s linear infinite;
+        opacity: 0.2;
+        pointer-events: none;
+      }
+
+      @keyframes scan {
+        0% { top: -10%; }
+        100% { top: 110%; }
+      }
+
+      /* Active card state controlled via JS could go here, for now fake it */
+      .project-card:hover {
+        transform: scale(1);
+        opacity: 1;
+        border-color: rgba(225, 6, 0, 0.5);
+        box-shadow: 0 20px 40px rgba(0,0,0,0.8), 0 0 30px rgba(225, 6, 0, 0.15);
       }
 
       .project-card h2 {
-        font-size: 1.2rem;
-        margin-bottom: 1rem;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 1.4rem;
+        margin-bottom: 0.5rem;
+        color: #ffffff;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+      
+      .project-card h2::before {
+        content: 'SYS.//';
+        font-size: 0.8rem;
+        color: var(--accent-color);
+        opacity: 0.8;
       }
 
       .project-card p {
-        font-size: 0.7rem;
-        line-height: 1.8;
-        margin-bottom: 1.5rem;
+        font-size: 0.9rem;
+        line-height: 1.7;
+        margin-bottom: 1rem;
+        color: #b0b0b0;
+        font-weight: 300;
+      }
+
+      .project-tags {
+        display: flex;
+        gap: 0.8rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.8rem;
+      }
+
+      .project-tags span {
+        font-family: 'Inter', sans-serif;
+        font-weight: 600;
+        font-size: 0.65rem;
+        padding: 0.4rem 0.8rem;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #e0e0e0;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        transition: border-color 0.3s ease;
+      }
+      
+      .project-card:hover .project-tags span {
+        border-color: rgba(255, 255, 255, 0.2);
       }
 
       .project-card a {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
         pointer-events: auto;
-        color: #00ffcc;
-        font-family: 'Press Start 2P', monospace;
-        font-size: 0.65rem;
+        color: #ffffff;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.75rem;
+        font-weight: 700;
         text-decoration: none;
-        border: 1px solid #00ffcc;
-        padding: 0.6rem 1.2rem;
-        border-radius: 6px;
-        transition: background 0.2s, color 0.2s;
+        border: 1px solid var(--accent-color);
+        padding: 0.6rem 1.5rem;
+        border-radius: 2px;
+        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        background: rgba(225, 6, 0, 0.1);
       }
 
       .project-card a:hover {
-        background: #00ffcc;
-        color: black;
+        background: var(--accent-color);
+        box-shadow: 0 0 20px rgba(225, 6, 0, 0.6);
+        transform: translateY(-2px);
       }
 
+      /* Driver Hint HUD */
+      #driver-hint {
+        position: absolute;
+        bottom: 5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #ffffff;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 1rem;
+        letter-spacing: 0.1em;
+        pointer-events: none;
+        z-index: 10;
+        text-align: center;
+        opacity: 0;
+        transition: opacity 0.8s ease;
+        background: rgba(0, 0, 0, 0.7);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        padding: 1rem 2rem;
+        border-left: 3px solid var(--accent-color);
+        border-right: 3px solid var(--accent-color);
+        text-transform: uppercase;
+      }
+
+      #driver-hint.visible { opacity: 1; }
+
+      /* Exit button Telemetry Style */
       #exit-btn {
         position: absolute;
-        bottom: 2rem;
-        right: 2rem;
+        bottom: 2.5rem;
+        right: 3rem;
         z-index: 10;
-        font-family: 'Press Start 2P', monospace;
-        font-size: 0.6rem;
-        color: white;
-        background: rgba(0, 0, 0, 0.6);
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #ffffff;
+        background: transparent;
         border: 1px solid rgba(255, 255, 255, 0.3);
-        border-radius: 6px;
-        padding: 0.6rem 1rem;
+        border-radius: 2px;
+        padding: 0.8rem 2rem;
         cursor: pointer;
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.5s ease, background 0.2s;
+        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        overflow: hidden;
       }
 
-      #exit-btn.visible {
+      #exit-btn::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; width: 100%; height: 100%;
+        background: var(--accent-color);
+        transform: scaleX(0);
+        transform-origin: right;
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        z-index: -1;
+      }
+
+      #exit-btn.visible { opacity: 1; pointer-events: auto; }
+      #exit-btn:hover { border-color: var(--accent-color); box-shadow: 0 0 15px var(--accent-glow); }
+      #exit-btn:hover::before { transform: scaleX(1); transform-origin: left; }
+
+      /* Content sections shared styles */
+      .content-section {
+        padding: 8rem 2rem;
+        max-width: 1000px;
+        margin: 0 auto;
+        position: relative;
+        z-index: 2;
+      }
+
+      .content-section h2 {
+        font-family: 'Orbitron', sans-serif;
+        font-size: 3rem;
+        margin-bottom: 4rem;
+        color: #ffffff;
+        text-align: center;
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        position: relative;
+      }
+
+      .content-section h2::before {
+        content: '0' counter(section) ' // ';
+        color: var(--accent-color);
+        font-size: 1.2rem;
+        position: absolute;
+        top: -1.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        font-weight: 500;
+      }
+
+      /* Sections counter logic */
+      body { counter-reset: section; }
+      #about .content-section h2::before { counter-increment: section; }
+      #contact .content-section h2::before { counter-increment: section; }
+
+      /* Experience Section HUD */
+      #experience-section {
+        position: relative;
+        width: 100%;
+        height: 100vh;
+        overflow: hidden;
+        background: #050505;
+        border-top: 1px solid #111;
+      }
+
+      #experience-section canvas {
+        position: absolute;
+        top: -25%;
+        left: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Data grid background */
+      #experience-section::before,
+      #about::before,
+      #contact::before {
+        content: '';
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+        background-size: 50px 50px;
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .experience-cards-overlay {
+        position: absolute;
+        top: 40%;
+        left: 0;
+        width: 100%;
+        pointer-events: none;
+        z-index: 10;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        gap: 3vw;
+      }
+
+      .experience-card {
+        position: relative;
+        width: 26vw;
+        padding: 2.5rem;
+        background: var(--glass-bg);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid var(--glass-border);
+        border-top: 3px solid #333;
+        border-radius: 2px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        color: white;
+        opacity: 0;
+        transform: translateY(60px);
+        transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        overflow: hidden;
+      }
+      
+      .experience-card:hover {
+        border-top-color: var(--accent-color);
+        transform: translateY(-5px) !important;
+        box-shadow: 0 15px 40px rgba(0,0,0,0.7), 0 0 20px var(--accent-glow);
+        background: rgba(30, 30, 30, 0.8);
+      }
+
+      .experience-card.visible {
         opacity: 1;
-        pointer-events: auto;
+        transform: translateY(0);
       }
 
-      #exit-btn:hover {
-        background: rgba(255, 255, 255, 0.2);
+      /* Stagger animation based on data-index */
+      .experience-card[data-index="0"].visible { transition-delay: 0.1s; }
+      .experience-card[data-index="1"].visible { transition-delay: 0.3s; }
+      .experience-card[data-index="2"].visible { transition-delay: 0.5s; }
+
+      .experience-card h3 {
+        font-family: 'Orbitron', sans-serif;
+        font-size: 1.4rem;
+        margin-bottom: 0.5rem;
+        padding-right: 6rem;
+        color: #ffffff;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .experience-card .exp-company {
+        display: inline-block;
+        font-size: 0.9rem;
+        color: var(--accent-color);
+        margin-bottom: 1.5rem;
+        text-transform: uppercase;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+      }
+
+      .experience-card .exp-dates {
+        display: block;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        letter-spacing: 0.1em;
+        font-family: 'Orbitron', sans-serif;
+        margin-bottom: 1rem;
+      }
+
+      .experience-card p {
+        font-size: 0.95rem;
+        line-height: 1.6;
+        color: #a0a0a0;
+        font-weight: 300;
+        position: relative;
+        padding-left: 1rem;
+        border-left: 1px solid rgba(255,255,255,0.1);
+      }
+
+      /* About section */
+      #about {
+        position: relative;
+        background: #050505;
+        border-top: 1px solid #111;
+      }
+
+      .about-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4rem;
+        align-items: center;
+      }
+
+      .about-bio {
+        font-size: 1.1rem;
+        line-height: 1.8;
+        color: #b0b0b0;
+        font-weight: 300;
+      }
+      
+      .about-bio p { margin-bottom: 1.5rem; }
+      .about-bio strong { color: #fff; font-weight: 600; }
+
+      .quattro-wrapper {
+        text-align: center;
+        margin-bottom: -6rem;
+      }
+
+      .quattro-img {
+        width: 200px;
+        image-rendering: pixelated;
+        animation: quattro-float 3s ease-in-out infinite;
+        filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+      }
+
+      @keyframes quattro-float {
+        0%, 100% { transform: scaleX(-1) translateY(0); }
+        50% { transform: scaleX(-1) translateY(-10px); }
+      }
+
+      .skills-carousel {
+        perspective: 800px;
+        overflow: visible;
+        height: 150px;
+        position: relative;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .skills-track {
+        position: relative;
+        transform-style: preserve-3d;
+      }
+
+      .skill-card {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.8rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 0 12px rgba(255, 255, 255, 0.15), 0 0 4px rgba(255, 255, 255, 0.08);
+        color: #888;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        width: 70px;
+        height: 70px;
+        white-space: nowrap;
+        backface-visibility: hidden;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+      }
+
+      .skill-card:hover {
+        transform: translate(-50%, -50%) scale(1.2);
+        box-shadow: 0 0 18px rgba(255, 255, 255, 0.25), 0 0 6px rgba(255, 255, 255, 0.12);
+      }
+
+      .skill-card img {
+        height: 30px;
+        width: 30px;
+        object-fit: contain;
+        filter: brightness(0) invert(1);
+      }
+
+      .skill-card span {
+        position: absolute;
+        bottom: -1.4rem;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 0.55rem;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+      }
+
+      .skill-card:hover span {
+        opacity: 1;
+      }
+
+      /* Contact section */
+      #contact {
+        position: relative;
+        background: linear-gradient(to bottom, #050505, #080808);
+        border-top: 1px solid #111;
+        text-align: center;
+      }
+      
+      .contact-text {
+        font-size: 1.2rem;
+        color: #a0a0a0;
+        margin-bottom: 3rem;
+        font-weight: 300;
+      }
+
+      .contact-links {
+        display: flex;
+        justify-content: center;
+        gap: 2.5rem;
+        flex-wrap: wrap;
+      }
+
+      .contact-links a {
+        font-family: 'Orbitron', sans-serif;
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #ffffff;
+        text-decoration: none;
+        padding: 1.2rem 3rem;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        border-radius: 2px;
+        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        background: rgba(255, 255, 255, 0.03);
+        position: relative;
+        overflow: hidden;
+      }
+      
+      .contact-links a::after {
+        content: '';
+        position: absolute;
+        bottom: 0; left: 0; width: 100%; height: 2px;
+        background: var(--accent-color);
+        transform: translateX(-100%);
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .contact-links a:hover {
+        border-color: rgba(255, 255, 255, 0.4);
+        background: rgba(255, 255, 255, 0.08);
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+      }
+      
+      .contact-links a:hover::after { transform: translateX(0); }
+
+      /* Scroll reveal animations */
+      .reveal {
+        opacity: 0;
+        transform: translateY(40px);
+        transition: opacity 1s cubic-bezier(0.16, 1, 0.3, 1), transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .reveal.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      
+      /* Responsive */
+      @media (max-width: 1024px) {
+        .about-container { grid-template-columns: 1fr; }
+        .experience-cards-overlay { flex-direction: column; align-items: center; position: relative; padding: 4rem 0; gap: 2rem; }
+        #experience-section { height: auto; min-height: 100vh; }
+        .experience-card { width: 80vw; transform: translateY(40px); }
       }
     </style>
   </head>
   <body>
+    <nav id="main-nav">
+      <a href="#scene-section">Home</a>
+      <a href="#experience-section">Experience</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+
     <div id="scene-section">
       <div id="title-overlay"><span id="title-text"></span><span id="title-cursor">_</span></div>
       <div id="projects-overlay">
         <div id="projects-track">
           <div class="project-card">
-            <h2>Project Alpha</h2>
-            <p>A full-stack web application built with React and Node.js that helps users track their daily habits.</p>
-            <a href="https://example.com/alpha" target="_blank">View Project</a>
+            <h2>Civica</h2>
+            <p>Hack Canada 2026 Winner. 58-agent parallel pipeline with a streaming React/TypeScript frontend.</p>
+            <div class="project-tags">
+              <span>Python</span>
+              <span>FastAPI</span>
+              <span>React</span>
+              <span>TypeScript</span>
+              <span>SSE</span>
+            </div>
+            <a href="https://devpost.com/software/civica-s8adcq" target="_blank">View Project</a>
           </div>
           <div class="project-card">
-            <h2>Project Beta</h2>
-            <p>A machine learning pipeline for real-time sentiment analysis on social media posts.</p>
-            <a href="https://example.com/beta" target="_blank">View Project</a>
+            <h2>Tennis Prediction Engine</h2>
+            <p>ML pipeline processing 968K records with DuckDB and scikit-learn, achieving 0.76 ROC-AUC.</p>
+            <div class="project-tags">
+              <span>Python</span>
+              <span>SQL</span>
+              <span>scikit-learn</span>
+              <span>DuckDB</span>
+            </div>
+            <a href="https://github.com/Shlok-Ippala/Tennis-Analytics-Model" target="_blank">View Project</a>
           </div>
           <div class="project-card">
-            <h2>Project Gamma</h2>
-            <p>A mobile-first e-commerce platform with integrated payment processing and inventory management.</p>
-            <a href="https://example.com/gamma" target="_blank">View Project</a>
+            <h2>Reaper AI</h2>
+            <p>AI sidecar app for REAPER DAW that builds full music productions from text prompts, plus audio-to-MIDI transcription powered by Spotify's pitch neural network.</p>
+            <div class="project-tags">
+              <span>Python</span>
+              <span>Lua</span>
+              <span>JavaScript</span>
+              <span>LiteLLM</span>
+              <span>Claude</span>
+            </div>
+            <a href="https://devpost.com/software/reaper-ai" target="_blank">View Project</a>
+          </div>
+          <div class="project-card">
+            <h2>F1 Data Analysis</h2>
+            <p>Full-stack Dash/Flask web app with Plotly visualizations and multi-layer caching.</p>
+            <div class="project-tags">
+              <span>Python</span>
+              <span>Dash/Flask</span>
+              <span>Plotly</span>
+              <span>JavaScript</span>
+              <span>Gunicorn</span>
+            </div>
+            <div style="display: flex; gap: 0.8rem;">
+              <a href="https://github.com/Shlok-Ippala/F1-Telemetry-Dashboard" target="_blank">GitHub</a>
+              <a href="https://f1-telemetry-dashboard.onrender.com" target="_blank">Live Demo</a>
+            </div>
           </div>
         </div>
       </div>
+      <button class="project-nav-btn" id="project-prev">&#8249;</button>
+      <button class="project-nav-btn" id="project-next">&#8250;</button>
+      <div id="driver-hint"><span id="driver-hint-text"></span><span id="driver-hint-cursor">_</span></div>
       <button id="exit-btn">Exit</button>
     </div>
-    <section style="height: 100vh; display: flex; align-items: center; justify-content: center; background: #111; color: white; font-family: 'Press Start 2P', monospace; font-size: 1rem;">
-      More content goes here
+
+    <div id="experience-section">
+      <div class="experience-cards-overlay">
+        <div class="experience-card" data-index="0">
+          <h3>Data Science Intern</h3>
+          <span class="exp-company">Expleo Solutions Ltd</span>
+          <span class="exp-dates">Jun 2023 - Aug 2023</span>
+          <p>Collaborated with a team of data scientists to clean and preprocess large datasets using Python. Developed and evaluated regression and classification models.</p>
+        </div>
+        <div class="experience-card" data-index="1">
+          <h3>AI Training Data Specialist</h3>
+          <span class="exp-company">Mercor</span>
+          <span class="exp-dates">Sep 2025 - Jan 2026</span>
+          <p>Performed specialized data annotation and labeling tasks for AI/machine learning training. Maintained high-throughput workflow ensuring data integrity for large-scale datasets.</p>
+        </div>
+        <div class="experience-card" data-index="2">
+          <h3>Software Developer</h3>
+          <span class="exp-company">UTFR (UofT Formula Racing)</span>
+          <span class="exp-dates">Feb 2026 - Present</span>
+          <p>Developing telemetry and data acquisition software for the team's formula-style race car. Building real-time dashboards to visualize sensor data and support race strategy decisions.</p>
+        </div>
+      </div>
+    </div>
+
+    <section id="about">
+      <div class="content-section">
+        <h2 class="reveal">Pilot Profile</h2>
+        <div class="about-container reveal">
+          <div class="about-bio">
+            <p>I'm a developer who loves building high-performance systems that live on the web.</p>
+            <p>I focus on creating interactive <strong>aerodynamic</strong> experiences that blend sleek design with deep engineering. Always exploring new frameworks and pushing creative boundaries at the limit.</p>
+          </div>
+        </div>
+        <div class="quattro-wrapper">
+          <img id="quattro-anim" src="/Quattro.png" alt="Quattro" class="quattro-img" />
+        </div>
+        <div class="skills-carousel" id="skills-carousel">
+          <div class="skills-track" id="skills-track">
+            <div class="skill-card"><img src="/Python-logo-notext.svg.png" alt="Python"><span>Python</span></div>
+            <div class="skill-card"><img src="/java_original_logo_icon_146458.png" alt="Java"><span>Java</span></div>
+            <div class="skill-card"><img src="/The_C_Programming_Language_logo.svg" alt="C"><span>C</span></div>
+            <div class="skill-card"><img src="/React-icon.svg.png" alt="React"><span>React</span></div>
+            <div class="skill-card"><img src="/fastapi-icon-sv7hsd0o3donlq26es2lr.webp" alt="FastAPI"><span>FastAPI</span></div>
+            <div class="skill-card"><img src="/flask_logo_icon_145276.png" alt="Flask"><span>Flask</span></div>
+            <div class="skill-card"><img src="/pandas.png" alt="Pandas"><span>Pandas</span></div>
+            <div class="skill-card"><img src="/66d86935aaeb8c0b9fa1bde7_scikit-learn.png" alt="scikit-learn"><span>scikit-learn</span></div>
+            <div class="skill-card"><img src="/duckdb_logo_icon_248992.webp" alt="DuckDB"><span>DuckDB</span></div>
+            <div class="skill-card"><img src="/Sql_data_base_with_logo.png" alt="SQL"><span>SQL</span></div>
+            <div class="skill-card"><img src="/Git-Icon-Black.png" alt="Git"><span>Git</span></div>
+          </div>
+        </div>
+      </div>
     </section>
+
+    <section id="contact">
+      <div class="content-section">
+        <h2 class="reveal">Comms Link</h2>
+        <p class="contact-text reveal">Ready to start the next stint. Drop a line.</p>
+        <div class="contact-links reveal">
+          <a href="https://www.github.com/shlok-ippala" target="_blank">GitHub</a>
+          <a href="https://www.linkedin.com/in/shlok-ippala" target="_blank">LinkedIn</a>
+          <a href="mailto:hello@example.com">Transmit</a>
+        </div>
+      </div>
+    </section>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

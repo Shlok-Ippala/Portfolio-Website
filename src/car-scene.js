@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { typeTitle } from './typewriter.js';
 
 export function initCarScene() {
@@ -8,33 +11,99 @@ export function initCarScene() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
   const sceneSection = document.getElementById('scene-section');
-  const renderer = new THREE.WebGLRenderer({ alpha: true });
-  renderer.setClearColor(0x000000, 0);
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setClearColor(0x000000, 1);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   sceneSection.appendChild(renderer.domElement);
 
-  // Orbit controls so you can move the camera with your mouse
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enabled = false; // Disabled until driver mode
+  // Post-processing
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  renderPass.clearAlpha = 0;
+  composer.addPass(renderPass);
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.4, 0.3, 0.85
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
 
-  // Basic lighting so the model is visible
-  const ambientLight = new THREE.AmbientLight(0xffffff, 1);
+  // Lighting
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
   scene.add(ambientLight);
 
-  // Ground plane
-  const groundGeometry = new THREE.CircleGeometry(20, 64);
-  const groundMaterial = new THREE.MeshStandardMaterial({ color: '#1a1a1a' });
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  dirLight.position.set(10, 15, 10);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.camera.near = 0.5;
+  dirLight.shadow.camera.far = 60;
+  dirLight.shadow.camera.left = -20;
+  dirLight.shadow.camera.right = 20;
+  dirLight.shadow.camera.top = 20;
+  dirLight.shadow.camera.bottom = -20;
+  dirLight.shadow.bias = -0.0001;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0x4466ff, 0.4);
+  fillLight.position.set(-10, 5, -5);
+  scene.add(fillLight);
+
+  const spotLight = new THREE.SpotLight(0xffffff, 1.0, 50, Math.PI / 6, 0.5, 1);
+  spotLight.position.set(0, 20, 5);
+  spotLight.castShadow = true;
+  spotLight.shadow.mapSize.width = 1024;
+  spotLight.shadow.mapSize.height = 1024;
+  scene.add(spotLight);
+
+  // Ground plane - darker to match new UI
+  const groundGeometry = new THREE.CircleGeometry(40, 64);
+  const groundMaterial = new THREE.MeshStandardMaterial({ color: '#050505' });
   const ground = new THREE.Mesh(groundGeometry, groundMaterial);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -5;
   ground.position.z = 3;
+  ground.receiveShadow = true;
   scene.add(ground);
 
+  // Floating particles
+  const particleCount = 300;
+  const particleGeometry = new THREE.BufferGeometry();
+  const particlePositions = new Float32Array(particleCount * 3);
+  const particleVelocities = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3;
+    particlePositions[i3]     = (Math.random() - 0.5) * 60;
+    particlePositions[i3 + 1] = Math.random() * 25 - 5;
+    particlePositions[i3 + 2] = (Math.random() - 0.5) * 60;
+    particleVelocities[i3]     = (Math.random() - 0.5) * 0.01;
+    particleVelocities[i3 + 1] = Math.random() * 0.005 + 0.002;
+    particleVelocities[i3 + 2] = (Math.random() - 0.5) * 0.01;
+  }
+  particleGeometry.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+  const particles = new THREE.Points(particleGeometry, new THREE.PointsMaterial({
+    color: 0xe10600, // F1 Red particles
+    size: 0.1,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true,
+  }));
+  scene.add(particles);
 
   // Raycasting for interactions
   const raycaster = new THREE.Raycaster();
   const mouse = new THREE.Vector2();
   let steeringWheel = null;
+  let rightTyre = null;
+  let leftTyre = null;
   let isDragging = false;
   let isResetting = false;
   let previousMouseX = 0;
@@ -43,7 +112,7 @@ export function initCarScene() {
 
   // State management
   let carModel = null;
-  let mode = 'showcase'; // 'showcase' | 'transitioning' | 'exiting' | 'driver'
+  let mode = 'waiting'; // 'waiting' | 'intro' | 'showcase' | 'transitioning' | 'exiting' | 'driver'
   let transitionProgress = 0;
   const transitionSpeed = 0.02;
   const exitBtn = document.getElementById('exit-btn');
@@ -51,10 +120,28 @@ export function initCarScene() {
   // Project carousel
   const projectsOverlay = document.getElementById('projects-overlay');
   const projectsTrack = document.getElementById('projects-track');
-  const cardWidth = window.innerWidth * 0.52; // 50vw card + 2vw gap
+  const cardWidth = window.innerWidth * 0.34; // 32vw card + 2vw gap
   let currentProjectIndex = 0;
   let carouselOffset = 0;
-  const totalProjects = 3;
+  const totalProjects = 4;
+
+  // Project nav buttons
+  const prevBtn = document.getElementById('project-prev');
+  const nextBtn = document.getElementById('project-next');
+
+  prevBtn.addEventListener('click', () => {
+    if (currentProjectIndex > 0) {
+      currentProjectIndex--;
+      isResetting = true;
+    }
+  });
+
+  nextBtn.addEventListener('click', () => {
+    if (currentProjectIndex < totalProjects - 1) {
+      currentProjectIndex++;
+      isResetting = true;
+    }
+  });
 
   // Showcase camera settings (orbiting view from afar)
   const showcaseDistance = 35;
@@ -62,6 +149,14 @@ export function initCarScene() {
   let showcaseAngle = 0;
   const showcaseRotationSpeed = 0.005;
   const showcaseTarget = new THREE.Vector3(0, 0, 3);
+
+  // Intro zoom settings
+  const introStartDistance = 800;
+  const introStartHeight = 200;
+  const introSpeed = 0.005;
+  let introProgress = 0;
+  const particleMaxOpacity = 0.4;
+  const particleFadeSpeed = 0.005;
 
   // Driver camera settings (current cockpit view)
   const driverCameraPos = new THREE.Vector3(0, 1.5, 3);
@@ -71,13 +166,18 @@ export function initCarScene() {
   const transitionStartPos = new THREE.Vector3();
   const transitionStartTarget = new THREE.Vector3();
 
-  // Title overlay (DOM ref needed for show/hide on transitions)
+  // HUD Message overlay
   const titleOverlay = document.getElementById('title-overlay');
-  typeTitle('title-text', ['Welcome!', 'Click on the car to drive and look at my projects'], { typeSpeeds: [50, 30], lineBreakDelay: 800 });
+  const driverHint = document.getElementById('driver-hint');
+  typeTitle('title-text', ['INITIALIZING...', 'PILOT DETECTED.', 'SELECT COCKPIT TO ENGAGE.'], { typeSpeeds: [30, 20], lineBreakDelay: 600 });
+
+  // Set camera to far starting position immediately
+  camera.position.set(introStartDistance, introStartHeight, 0);
+  camera.lookAt(showcaseTarget);
 
   // Load the model
   const loader = new GLTFLoader();
-  loader.load('/Senna Car with Moveable Wheel.glb', (gltf) => {
+  loader.load('/Senna Car with Moveable Wheel 2.glb', (gltf) => {
     scene.add(gltf.scene);
     gltf.scene.rotation.y = Math.PI;
     console.log('Model loaded!');
@@ -85,28 +185,32 @@ export function initCarScene() {
     carModel = gltf.scene;
 
     steeringWheel = gltf.scene.getObjectByName('pCylinder51_steeringWheel_0');
-    console.log('Steering wheel found:', !!steeringWheel);
+    rightTyre = gltf.scene.getObjectByName('polySurface41_Tyre_0');
+    leftTyre = gltf.scene.getObjectByName('polySurface59_Tyre_0');
 
-    // Set initial showcase camera position
-    camera.position.set(showcaseDistance, showcaseHeight, 0);
-    camera.lookAt(showcaseTarget);
-
-    // Temporary: log the model's bounding box to understand its size
-    const box = new THREE.Box3().setFromObject(gltf.scene);
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-
-    console.log('Center:', center);
-    console.log('Size:', size);
-    // Print all object names so we can find the steering wheel
     gltf.scene.traverse((child) => {
-      console.log(child.name);
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.material) {
+          child.material.transparent = false;
+          child.material.opacity = 1;
+          child.material.depthWrite = true;
+          child.material.alphaTest = 0;
+          if (child.material.emissive) {
+            child.material.emissive.set(0x000000);
+          }
+        }
+      }
     });
+
+    // Model loaded — start the intro zoom
+    mode = 'intro';
   });
 
   // Click to transition into driver mode
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (mode === 'showcase' && carModel) {
+    if ((mode === 'showcase' || mode === 'intro' || mode === 'waiting') && carModel) {
       // Raycast to check if the car was clicked
       mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
@@ -173,6 +277,9 @@ export function initCarScene() {
     transitionStartTarget.copy(driverTarget);
     exitBtn.classList.remove('visible');
     projectsOverlay.classList.remove('visible');
+    prevBtn.classList.remove('visible');
+    nextBtn.classList.remove('visible');
+    driverHint.classList.remove('visible');
 
     // Reset carousel state
     currentProjectIndex = 0;
@@ -183,8 +290,30 @@ export function initCarScene() {
   function animate() {
     requestAnimationFrame(animate);
 
+    if (mode === 'waiting') {
+      showcaseAngle += showcaseRotationSpeed;
+      camera.position.x = showcaseTarget.x + Math.cos(showcaseAngle) * introStartDistance;
+      camera.position.z = showcaseTarget.z + Math.sin(showcaseAngle) * introStartDistance;
+      camera.position.y = introStartHeight;
+      camera.lookAt(showcaseTarget);
+    }
+
+    if (mode === 'intro') {
+      introProgress += introSpeed;
+      const t = smoothstep(introProgress);
+      const currentDistance = THREE.MathUtils.lerp(introStartDistance, showcaseDistance, t);
+      const currentHeight = THREE.MathUtils.lerp(introStartHeight, showcaseHeight, t);
+      showcaseAngle += showcaseRotationSpeed;
+      camera.position.x = showcaseTarget.x + Math.cos(showcaseAngle) * currentDistance;
+      camera.position.z = showcaseTarget.z + Math.sin(showcaseAngle) * currentDistance;
+      camera.position.y = currentHeight;
+      camera.lookAt(showcaseTarget);
+      if (introProgress >= 1) {
+        mode = 'showcase';
+      }
+    }
+
     if (mode === 'showcase') {
-      // Orbit the camera around the car
       showcaseAngle += showcaseRotationSpeed;
       camera.position.x = showcaseTarget.x + Math.cos(showcaseAngle) * showcaseDistance;
       camera.position.z = showcaseTarget.z + Math.sin(showcaseAngle) * showcaseDistance;
@@ -207,7 +336,12 @@ export function initCarScene() {
         camera.position.copy(driverCameraPos);
         camera.lookAt(driverTarget);
         projectsOverlay.classList.add('visible');
+        prevBtn.classList.add('visible');
+        nextBtn.classList.add('visible');
         exitBtn.classList.add('visible');
+        driverHint.classList.add('visible');
+        document.getElementById('driver-hint-text').textContent = '';
+        typeTitle('driver-hint-text', ['TELEMETRY ONLINE. ROTATE WHEEL TO BROWSE PROJECTS.'], { typeSpeeds: [20] });
       }
     }
 
@@ -246,13 +380,50 @@ export function initCarScene() {
       }
     }
 
-    renderer.render(scene, camera);
+    // Sync tyre rotation with steering wheel
+    if (steeringWheel && rightTyre && leftTyre) {
+      const maxTyreAngle = 2 * maxSteerAngle * 0.3;
+      const tyreAngle = THREE.MathUtils.clamp(steeringWheel.rotation.z * 0.3, -maxTyreAngle, maxTyreAngle);
+      rightTyre.rotation.y = -tyreAngle;
+      leftTyre.rotation.y = tyreAngle;
+    }
+
+    // Fade in particles after intro
+    if (mode !== 'waiting' && mode !== 'intro' && particles.material.opacity < particleMaxOpacity) {
+      particles.material.opacity = Math.min(particles.material.opacity + particleFadeSpeed, particleMaxOpacity);
+    }
+
+    // Animate particles
+    const posArray = particles.geometry.attributes.position.array;
+    for (let i = 0; i < particleCount; i++) {
+      const i3 = i * 3;
+      posArray[i3]     += particleVelocities[i3];
+      posArray[i3 + 1] += particleVelocities[i3 + 1];
+      posArray[i3 + 2] += particleVelocities[i3 + 2];
+      if (posArray[i3 + 1] > 25) {
+        posArray[i3]     = (Math.random() - 0.5) * 60;
+        posArray[i3 + 1] = -5;
+        posArray[i3 + 2] = (Math.random() - 0.5) * 60;
+      }
+    }
+    particles.geometry.attributes.position.needsUpdate = true;
+
+    composer.render();
   }
 
   function smoothstep(t) {
     t = THREE.MathUtils.clamp(t, 0, 1);
     return t * t * (3 - 2 * t);
   }
+
+  window.addEventListener('resize', () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+    composer.setSize(w, h);
+  });
 
   animate();
 }
